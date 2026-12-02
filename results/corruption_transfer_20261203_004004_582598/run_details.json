@@ -1,0 +1,33 @@
+{
+  "source_run": "validation_baselines_20261120_024839_285519",
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55
+  ],
+  "train_sigma": 0.06,
+  "conditions": {
+    "clean": [
+      0
+    ],
+    "noise": [
+      0.06,
+      0.12,
+      0.18
+    ],
+    "blur": [
+      0.5,
+      1.0,
+      1.5
+    ],
+    "jpeg": [
+      75,
+      40,
+      15
+    ]
+  },
+  "device": "cuda",
+  "weight_per_augmented_view": 0.5
+}
