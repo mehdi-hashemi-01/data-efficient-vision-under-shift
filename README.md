@@ -8,7 +8,7 @@
 ![PyTorch](https://img.shields.io/badge/PyTorch-CUDA-EE4C2C?logo=pytorch&logoColor=white)
 ![Dataset](https://img.shields.io/badge/Dataset-CIFAR--10-087E83)
 
-[Results](#validation-results) · [Dataset](#dataset-and-label-budgets) · [Error analysis](#class-level-error-audit) · [Run in PyCharm](#reproduce-in-pycharm) · [Figures](#figure-gallery)
+[Results](#validation-results) · [Stages 11–14](#robustness-and-sampling) · [Dataset](#dataset-and-label-budgets) · [Error analysis](#class-level-error-audit) · [Run in PyCharm](#reproduce-in-pycharm) · [Figures](#figure-gallery)
 
 
 ![Validation macro-F1 at 20% total labels, averaged over five acquisition seeds](assets/10.run_validation_baselines/validation_baselines_20261120_024839_285519/validation_macro_f1.png)
@@ -19,9 +19,9 @@
 
 ## Overview
 
-Does labeling the images a classifier finds most uncertain improve recognition when the same images are corrupted by noise? This project compares entropy sampling with random sampling on eight CIFAR-10 classes. Both methods use frozen ImageNet-1K V1 features and a logistic regression head (C = 1). Only the choice of training examples changes within each paired comparison.
+Does labeling the images a classifier finds most uncertain improve recognition when the same images are corrupted by noise? This project compares entropy sampling with random sampling on eight CIFAR-10 classes. Both methods use frozen ImageNet-1K V1 features and a logistic regression head (C = 1). Later experiments add diversity-based selection (Core-set) and compare clean training against training with mild Gaussian noise.
 
-At a 20% total label budget, entropy sampling improved clean validation macro-F1 by 2.78 percentage points for ResNet18 and 1.88 for MobileNetV3-Small. Under Gaussian noise the corresponding differences were −0.09 and +1.26 points. The results below include the variation across training seeds.
+At a 20% total label budget, entropy sampling improved clean validation macro-F1 by 2.78 percentage points for ResNet18 and 1.88 for MobileNetV3-Small. Under Gaussian noise the corresponding differences were −0.09 and +1.26 points. With noise-augmented ResNet18 training, Random led both other policies at Gaussian σ = 0.12. Core-set led under one-pixel blur and heavy JPEG compression.
 
 ## Dataset and label budgets
 ![One CIFAR-10 training image from each class](assets/01.explore_cifar10/recorded/cifar10_examples.png)
@@ -82,6 +82,58 @@ The archive contains 52 fits and 104 clean/noisy metric rows. Accuracy, macro-F1
 Script 09 implements the [evaluation protocol](evaluation_protocol.md). The saved split in `results/validation_split_v1/` contains 400 validation IDs and 39,600 acquisition-pool IDs. The arrays are disjoint and together match the 40,000 original CIFAR-10 training IDs from the 100% ResNet18 baseline. Replaying PCG64 with seed 20261120 on those sorted baseline IDs reproduced both arrays exactly. Both file hashes matched `split_summary.json`.
 
 The recorded validation counts are airplane 54, automobile 52, bird 51, cat 47, deer 49, dog 41, frog 62 and horse 44. Under this protocol the 400 validation labels count toward every budget. At 20%, the classifier therefore receives 7,600 training labels. Earlier benchmark tables use the original budget convention.
+
+## Robustness and sampling
+
+Stages 11–14 use frozen ResNet18 features, 7,600 training labels per seed and the same 400 validation images. The augmented head sees a clean view and a mildly noisy view (Gaussian σ = 0.06) of each selected image. Each view carries weight 0.5. Tables report five-seed means. Differences in macro-F1 are expressed in percentage points (pp).
+
+### 11 · Does training with noise help?
+
+With the Entropy selections held fixed, training with mild noise raised macro-F1 at validation σ = 0.12 from **0.1042 to 0.4048**. All five seeds improved, by 26.56–33.19 pp. Clean macro-F1 fell from 0.8468 to 0.8349 (−1.19 pp). On noisy images, accuracy rose from 15.70% to 39.75% and ECE fell from 0.6315 to 0.1083.
+
+![Training with mild noise](assets/11.compare_clean_and_noise_augmented_training/noise_augmented_training_20261202_182607_844290/paired_f1_change.png)
+
+### 12 · Does the gain depend on entropy sampling?
+
+Both acquisition policies were refitted under both training recipes. Each within-seed comparison used the same validation images.
+
+| Selection | Training views | Clean macro-F1 | Noisy macro-F1 (σ = 0.12) |
+|---|---|---:|---:|
+| Random | Clean | 0.8195 | 0.1059 |
+| Random | Clean + noise | 0.8226 | 0.4496 |
+| Entropy | Clean | 0.8474 | 0.1049 |
+| Entropy | Clean + noise | 0.8339 | 0.4045 |
+
+With augmentation, Random led Entropy on noisy images by **4.51 pp**, winning all five pairs. On clean images Entropy led by 1.13 pp on average. The four-way comparison uses the fits from stage 12 throughout.
+
+![Sampling with matched augmentation](assets/12.compare_sampling_with_noise_augmentation/sampling_with_augmentation_20261202_191102_189641/paired_sampling_effect.png)
+
+### 13 · Does noise training transfer to blur and compression?
+
+Each fitted head was evaluated on clean images and nine corrupted views. Gaussian noise training increased noisy macro-F1 for Random by 33.36, 34.37 and 14.40 pp at σ = 0.06, 0.12 and 0.18. The gains transferred less strongly to other corruptions. At a blur radius of one pixel, Random gained 3.71 pp. With JPEG quality 75, 40 and 15 it gained 3.99, 3.87 and 2.60 pp respectively, with a positive difference in every seed at each quality.
+
+![Transfer across corruptions](assets/13.evaluate_corruption_transfer/corruption_transfer_20261203_004004_582598/corruption_curves.png)
+
+### 14 · Can feature diversity improve selection?
+
+Core-set starts from the same 1,600 labeled images as the other policies. It repeatedly selects the pool image farthest from its nearest selected neighbor in the normalized clean feature space. The augmented head is fitted at 7,600 training labels. The Random and Entropy columns come from the matched augmented fits in stage 13.
+
+| Validation condition | Random | Entropy | Core-set |
+|---|---:|---:|---:|
+| Clean | 0.8226 | **0.8339** | 0.8297 |
+| Gaussian noise σ = 0.06 | 0.6883 | 0.6698 | **0.6919** |
+| Gaussian noise σ = 0.12 | **0.4496** | 0.4045 | 0.4303 |
+| Gaussian noise σ = 0.18 | **0.2159** | 0.1581 | 0.1883 |
+| Blur radius 0.5 px | 0.7564 | **0.7849** | 0.7722 |
+| Blur radius 1 px | 0.4164 | 0.4307 | **0.4534** |
+| Blur radius 1.5 px | 0.1760 | **0.2001** | 0.1884 |
+| JPEG quality 75 | 0.7034 | **0.7187** | 0.6990 |
+| JPEG quality 40 | 0.5941 | **0.6183** | 0.6163 |
+| JPEG quality 15 | 0.3888 | 0.4002 | **0.4107** |
+
+At σ = 0.12, all five seeds ranked Random first, Core-set second and Entropy third. Core-set trailed Random by **1.93 pp** and exceeded Entropy by **2.58 pp**. The ranking changed under one-pixel blur, where Core-set led Random by 3.69 pp and Entropy by 2.27 pp. At JPEG quality 15 it exceeded Entropy in all five seeds, by 1.06 pp on average.
+
+![Core-set comparison](assets/14.compare_coreset_sampling/coreset_sampling_20261203_170559_914537/coreset_comparison.png)
 
 ## Exploratory test benchmark
 
@@ -218,6 +270,10 @@ Each experiment writes its figures to `assets/<script name>/<run ID>/`. The fold
 | `08.summarize_paired_results.py` | [Paired seed differences](assets/08.summarize_paired_results/paired_results_20261120_022844_500509/paired_differences.png) |
 | `09.prepare_validation_split.py` | [Validation class counts](assets/09.prepare_validation_split/validation_split_v1/validation_classes.png) |
 | `10.run_validation_baselines.py` | [Clean and noisy validation macro-F1](assets/10.run_validation_baselines/validation_baselines_20261120_024839_285519/validation_macro_f1.png) |
+| `11.compare_clean_and_noise_augmented_training.py` | [Training with mild noise](assets/11.compare_clean_and_noise_augmented_training/noise_augmented_training_20261202_182607_844290/paired_f1_change.png) |
+| `12.compare_sampling_with_noise_augmentation.py` | [Sampling with matched augmentation](assets/12.compare_sampling_with_noise_augmentation/sampling_with_augmentation_20261202_191102_189641/paired_sampling_effect.png) |
+| `13.evaluate_corruption_transfer.py` | [Transfer across corruptions](assets/13.evaluate_corruption_transfer/corruption_transfer_20261203_004004_582598/corruption_curves.png) |
+| `14.compare_coreset_sampling.py` | [Core-set comparison](assets/14.compare_coreset_sampling/coreset_sampling_20261203_170559_914537/coreset_comparison.png) |
 
 ## Reproduce in PyCharm
 
@@ -238,10 +294,16 @@ Right-click the desired file in the Project panel and choose **Run**. Experiment
 | 08.summarize_paired_results.py | Compare Entropy and Random within each seed using the saved comparison CSV | paired_by_seed.csv, paired_summary.csv and paired_differences.png |
 | 09.prepare_validation_split.py | Create or verify the shared validation and acquisition IDs | results/validation_split_v1/ |
 | 10.run_validation_baselines.py | Fit Random, Entropy and the full-pool references on the split from script 09 | Validation metrics, paired summaries, predictions, selected IDs and run details |
+| 11.compare_clean_and_noise_augmented_training.py | Training with mild noise | Per-seed F1 and ECE, paired F1 changes |
+| 12.compare_sampling_with_noise_augmentation.py | Sampling with matched augmentation | Matched policy differences and summary |
+| 13.evaluate_corruption_transfer.py | Transfer across corruptions | Per-condition metrics and paired augmentation gains |
+| 14.compare_coreset_sampling.py | Core-set comparison | Selected IDs, selection times and paired policy differences |
 
 For the historical replay and analysis scripts (04, 06, 07 and 08), set the source run at the top of the script to the matching archived output in `results/`. Script 04 verifies the original selection hash and needs the matching historical run.
 
 For the validation experiment, use script 01 or 02 to download CIFAR-10 into `data/` if needed. Run 09 once to save the split, then run 10. Open `paired_summary.csv` in the new `results/validation_baselines_<timestamp>/` folder. Its mean, standard deviation and range columns use percentage points. The original per-seed macro-F1 values in `paired_by_seed.csv` use the 0–1 scale.
+
+Scripts 11–13 read the split from 09 and selected IDs from 10. Run each with **Run** in PyCharm. Keep script 13 beside script 14 and its completed output folder in `results/`. Script 14 reads the stage 13 reference metrics. If reproducing a new run, point the source paths at the matching local run folders.
 
 The validation run used Python 3.12.12, PyTorch 2.12.0.dev20260408+cu128, torchvision 0.27.0.dev20260407+cu128, NumPy 2.5.5 and scikit-learn 1.8.0 on Windows 11. Script 10 uses the GPU for feature extraction and the CPU for the logistic regression fits.
 
@@ -262,7 +324,7 @@ The validation run used Python 3.12.12, PyTorch 2.12.0.dev20260408+cu128, torchv
 
 The 400 validation images come from the training partition. Scripts 02–08 examined the official test partition earlier in development. The two experiments differ in evaluation images and classifier training budgets, so differences between their estimates cannot be attributed to a single change. For example, at 20% the mean noisy ResNet18 difference was −1.55 points in the exploratory test run and −0.09 points in validation.
 
-All five acquisition seeds share the same images and the same noise realization. Their spread measures sensitivity to training selection. Results cover one Gaussian noise level and two supervised pretrained encoders. Blur, natural distribution shifts and external datasets require separate evaluation. The OOD experiment holds ship and truck out of the downstream classifier; ImageNet pretraining may include related categories.
+All five acquisition seeds share the same images and the same noise realization. Their spread measures sensitivity to training selection. The initial comparison covers two supervised pretrained encoders. Stages 11–14 extend the ResNet18 evaluation at 20% labels to synthetic Gaussian noise, blur and JPEG compression. Generalization to naturally shifted images remains open. The OOD experiment holds ship and truck out of the downstream classifier; ImageNet pretraining may include related categories.
 
 ## References
 
