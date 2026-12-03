@@ -1,0 +1,40 @@
+{
+  "reference_run": "corruption_transfer_20261203_004004_582598",
+  "selection_seconds": {
+    "11": 13.40120239998214,
+    "22": 13.671684200002346,
+    "33": 12.50858020002488,
+    "44": 11.874682499968912,
+    "55": 12.582740499987267
+  },
+  "device": "cuda",
+  "selection": "farthest-first on clean L2-normalized features, smallest ID breaks ties",
+  "conditions": {
+    "clean": [
+      0
+    ],
+    "noise": [
+      0.06,
+      0.12,
+      0.18
+    ],
+    "blur": [
+      0.5,
+      1.0,
+      1.5
+    ],
+    "jpeg": [
+      75,
+      40,
+      15
+    ]
+  },
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55
+  ],
+  "train_sigma": 0.06
+}
